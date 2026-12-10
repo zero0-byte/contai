@@ -1,0 +1,243 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Conta logada, com o e-mail confirmado, mexendo só nos próprios dados.
+    // Sem a confirmação, alguém poderia criar conta com o e-mail de outra pessoa.
+    function isOwner(userId) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+    }
+
+    // Documento do usuário: o plano (tipo de renda, salário, limite, hora, dia de início)
+    // e as categorias que a pessoa criou. Apagar: "Apagar todos os dados", no menu.
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+
+      allow create, update: if isOwner(userId)
+        && validSettings(request.resource.data.settings)
+        && (!('categories' in request.resource.data)
+            || (request.resource.data.categories is list
+                && request.resource.data.categories.size() <= 60));
+    }
+
+    function validSettings(s) {
+      return s.incomeType in ['fixo', 'variavel']
+        && s.income is number && s.income >= 0 && s.income <= 10000000
+        && s.limit is number && s.limit > 0 && s.limit <= 10000000
+        && s.rateMode in ['auto', 'manual']
+        && s.weeklyHours is number && s.weeklyHours >= 1 && s.weeklyHours <= 100
+        && s.hourlyRate is number && s.hourlyRate >= 0 && s.hourlyRate <= 100000
+        && s.showHours is bool
+        && s.taxRate is number && s.taxRate >= 0 && s.taxRate <= 50
+        && s.cycleStartDay is number && s.cycleStartDay >= 1 && s.cycleStartDay <= 28;
+    }
+
+    // Gastos fixos: lançados todo mês pelo app, no dia marcado.
+    match /users/{userId}/recurring/{recurringId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 60
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.amount < 1000000
+        && request.resource.data.category is string
+        && request.resource.data.category.size() <= 30
+        && request.resource.data.day is number
+        && request.resource.data.day >= 1 && request.resource.data.day <= 28
+        && request.resource.data.active is bool
+        && request.resource.data.lastMonth is string
+        && request.resource.data.lastMonth.size() <= 7
+        && validCardRef(request.resource.data);
+    }
+
+    // Cartões de crédito: nome, dia do fechamento e do vencimento da fatura, limite.
+    match /users/{userId}/cards/{cardId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 24
+        && request.resource.data.closingDay is number
+        && request.resource.data.closingDay >= 1 && request.resource.data.closingDay <= 31
+        && request.resource.data.dueDay is number
+        && request.resource.data.dueDay >= 1 && request.resource.data.dueDay <= 31
+        && request.resource.data.limit is number
+        && request.resource.data.limit >= 0 && request.resource.data.limit < 10000000;
+    }
+
+    // Lembretes: o que avisar e com quantos dias de antecedência. `lastLimit` é gravado
+    // pela função agendada (conta de serviço), mas pode vir junto ao salvar pelo app.
+    match /users/{userId}/reminders/{docId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && docId == 'prefs'
+        && request.resource.data.keys().hasOnly(['bills', 'cards', 'limit', 'daysBefore', 'lastLimit'])
+        && request.resource.data.bills is bool
+        && request.resource.data.cards is bool
+        && request.resource.data.limit is bool
+        && request.resource.data.daysBefore is number
+        && request.resource.data.daysBefore >= 0 && request.resource.data.daysBefore <= 7;
+    }
+
+    // Aparelhos inscritos nas notificações (Web Push).
+    match /users/{userId}/devices/{deviceId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['endpoint', 'keys', 'createdAt'])
+        && request.resource.data.endpoint is string
+        && request.resource.data.endpoint.matches('^https://.{1,1000}$')
+        && request.resource.data['keys'].p256dh is string
+        && request.resource.data['keys'].p256dh.size() <= 200
+        && request.resource.data['keys'].auth is string
+        && request.resource.data['keys'].auth.size() <= 100;
+    }
+
+    // Metas do guardado.
+    match /users/{userId}/goals/{goalId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.target is number
+        && request.resource.data.target > 0
+        && request.resource.data.target < 100000000
+        && request.resource.data.deadline is string
+        && request.resource.data.deadline.size() <= 7;
+    }
+
+    // Dinheiro que entrou (freelas, bicos, extras).
+    match /users/{userId}/incomes/{incomeId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && validEntry(request.resource.data);
+    }
+
+    // Guardado: dinheiro posto na poupança ("guardei") ou tirado dela ("tirei").
+    match /users/{userId}/savings/{savingId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && validEntry(request.resource.data)
+        && request.resource.data.kind in ['guardei', 'tirei']
+        && (!('goal' in request.resource.data)
+            || (request.resource.data.goal is string && request.resource.data.goal.size() <= 40));
+    }
+
+    // Gastos.
+    match /users/{userId}/expenses/{expenseId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && validEntry(request.resource.data)
+        && request.resource.data.category is string
+        && request.resource.data.category.size() <= 30
+        && validCardRef(request.resource.data);
+    }
+
+    // Cartão em que o gasto foi feito (id do cartão); sem o campo, foi à vista.
+    function validCardRef(d) {
+      return !('card' in d) || (d.card is string && d.card.size() <= 40);
+    }
+
+    // Histórico da conversa com o Claude.
+    match /users/{userId}/chat/{messageId} {
+      allow read, delete: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && request.resource.data.role in ['user', 'assistant']
+        && request.resource.data.blocks is string
+        && request.resource.data.blocks.size() <= 100000
+        && request.resource.data.seq is number;
+
+      allow update: if false;
+    }
+
+    // Valor, data e descrição: comuns a gastos, recebimentos e guardado.
+    function validEntry(d) {
+      return d.amount is number
+        && d.amount > 0
+        && d.amount < 1000000
+        && d.date is string
+        && d.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && d.description is string
+        && d.description.size() <= 60;
+    }
+
+    // Convites de gasto dividido: quem dividiu (fromUid) manda para o e-mail da outra
+    // pessoa (toEmail). O id é "{uid de quem mandou}_{id do gasto}". Só as duas leem;
+    // quem recebe só responde (aceitar, recusar, acertar), e nada entra na conta dela
+    // sem ela aceitar. Ler exige e-mail confirmado: criar conta com o e-mail de outra
+    // pessoa não mostra os convites dela.
+    match /shares/{shareId} {
+      function verified() {
+        return request.auth != null && request.auth.token.email_verified == true;
+      }
+      function isSender(d) {
+        return verified() && d.fromUid == request.auth.uid;
+      }
+      function isRecipient(d) {
+        return verified() && d.toEmail == request.auth.token.email.lower();
+      }
+      function senderKeys() {
+        return ['fromUid', 'fromEmail', 'toEmail', 'description', 'date', 'total',
+                'toPart', 'paidBy', 'status', 'open', 'updatedAt'];
+      }
+      function changed() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+
+      allow read: if isSender(resource.data) || isRecipient(resource.data);
+
+      allow create: if isSender(request.resource.data)
+        && shareId.matches(request.auth.uid + '_[A-Za-z0-9]{1,40}')
+        && request.resource.data.keys().hasOnly(senderKeys())
+        && validShare(request.resource.data)
+        && request.resource.data.status == 'pending';
+
+      // Quem mandou: editar o gasto manda o convite de novo (pendente); acertar só muda `open`.
+      // Quem recebeu: aceitar ou recusar, dizer qual gasto dele é a cópia, e acertar.
+      allow update: if (isSender(resource.data)
+          && isSender(request.resource.data)
+          && changed().hasOnly(senderKeys())
+          && validShare(request.resource.data)
+          && (request.resource.data.status == 'pending' || changed().hasOnly(['open', 'updatedAt'])))
+        || (isRecipient(resource.data)
+          && changed().hasOnly(['status', 'open', 'toUid', 'toExpense', 'updatedAt'])
+          && (request.resource.data.status == resource.data.status
+              || request.resource.data.status in ['accepted', 'declined'])
+          && (request.resource.data.open == resource.data.open || request.resource.data.open == false)
+          && (!('toUid' in request.resource.data) || request.resource.data.toUid == request.auth.uid)
+          && (!('toExpense' in request.resource.data)
+              || (request.resource.data.toExpense is string && request.resource.data.toExpense.size() <= 40))
+          && request.resource.data.updatedAt == request.time);
+
+      // Pelo id, sem ler o documento: apagar um gasto apaga o convite dele, exista ou não.
+      allow delete: if verified() && shareId.matches(request.auth.uid + '_[A-Za-z0-9]{1,40}');
+    }
+
+    function validShare(d) {
+      return d.fromEmail == request.auth.token.email.lower()
+        && d.toEmail is string
+        && d.toEmail.size() <= 100
+        && d.toEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && d.toEmail != request.auth.token.email.lower()
+        && d.description is string
+        && d.description.size() <= 60
+        && d.date is string
+        && d.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && d.total is number && d.total > 0 && d.total < 1000000
+        && d.toPart is number && d.toPart > 0 && d.toPart < d.total
+        && d.paidBy in ['me', 'other']
+        && d.status in ['pending', 'accepted', 'declined']
+        && d.open is bool
+        && d.updatedAt == request.time;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

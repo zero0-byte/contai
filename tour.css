@@ -1,0 +1,27 @@
+/* ---------- Passo a passo (tour.js) ---------- */
+.tour{position:fixed;inset:0;z-index:150;animation:fade .2s ease}
+/* A tela escurece toda, menos um recorte (clip-path montado no tour.js) em volta do destaque. */
+.tour-dim{position:fixed;inset:0;background:rgba(0,0,0,.66)}
+.tour-spot{
+  position:fixed;border-radius:14px;pointer-events:none;box-shadow:0 0 0 2px var(--accent);
+  transition:top .25s ease,left .25s ease,width .25s ease,height .25s ease;
+}
+.tour-spot.none{display:none}
+.tour-card{
+  position:fixed;left:16px;right:16px;max-width:400px;margin:0 auto;
+  background:var(--bg-elev);border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px 16px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35);
+  transition:top .25s ease;
+}
+.tour-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.tour-dots{display:flex;gap:5px}
+.tour-dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.tour-dots i.on{background:var(--accent);width:16px;border-radius:3px}
+.tour-skip{padding:6px 0 6px 12px}
+.tour-icon{font-size:34px;line-height:1;margin:4px 0 8px}
+.tour-card h2{font-size:18px;margin-bottom:6px}
+.tour-text{margin:0 0 14px;color:var(--txt-dim);font-size:14.5px}
+.tour-actions{display:flex;justify-content:space-between;gap:10px}
+.tour-actions .btn{min-width:96px}
+.tour-actions .invisible{visibility:hidden}
+@media (prefers-reduced-motion: reduce){.tour-spot,.tour-card{transition:none}}

@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>Cont.Ai</title>
+<meta name="description" content="Controle de gastos do seu mês, para salário fixo ou renda variável">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cont.Ai">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="tour.css">
+<script src="theme-boot.js"></script>
+</head>
+<body>
+
+<!-- ============ TELA DE LOGIN ============ -->
+<section id="auth-screen" class="screen auth hidden">
+  <div class="auth-box">
+    <div class="brand">
+      <div class="brand-mark">₵</div>
+      <h1>Cont.Ai</h1>
+      <p class="brand-sub">Seu dinheiro, do seu jeito</p>
+    </div>
+
+    <form id="auth-form" autocomplete="on">
+      <label class="field">
+        <span>E-mail</span>
+        <input type="email" id="auth-email" required autocomplete="email" inputmode="email" placeholder="voce@email.com">
+      </label>
+      <label class="field">
+        <span>Senha</span>
+        <input type="password" id="auth-password" required autocomplete="current-password" minlength="6" placeholder="sua senha">
+      </label>
+      <p id="auth-error" class="error hidden"></p>
+      <button type="submit" id="auth-submit" class="btn primary block">Entrar</button>
+    </form>
+
+    <button type="button" id="auth-toggle" class="btn link block">Não tem conta? Criar agora</button>
+    <button type="button" id="auth-reset" class="btn link block small">Esqueci minha senha</button>
+  </div>
+</section>
+
+<!-- ============ PORTÃO: CONFIRMAR O E-MAIL ============ -->
+<section id="gate-screen" class="screen auth hidden">
+  <div class="auth-box gate">
+    <div class="gate-icon" aria-hidden="true">✉️</div>
+    <h1>Confirme seu e-mail</h1>
+    <p class="gate-lead">Falta só um passo para usar o Cont.Ai. Mandamos um link para:</p>
+    <div class="gate-email" id="gate-email">—</div>
+
+    <ol class="steps gate-steps">
+      <li>Abra o e-mail do <b>Cont.Ai</b>. Se não estiver na caixa de entrada, veja em <b>Spam</b> e <b>Promoções</b>.</li>
+      <li>Toque no botão <b>Confirmar meu e-mail</b>.</li>
+      <li>Volte para cá: o app abre sozinho.</li>
+    </ol>
+
+    <p class="gate-waiting"><i aria-hidden="true"></i>Esperando a confirmação…</p>
+    <button type="button" id="gate-check" class="btn primary block">Já confirmei</button>
+    <button type="button" id="gate-resend" class="btn link block">Mandar o e-mail de novo</button>
+    <button type="button" id="gate-logout" class="btn link block small">Usar outro e-mail</button>
+  </div>
+</section>
+
+<!-- ============ LINKS DOS E-MAILS (CONFIRMAR E-MAIL, NOVA SENHA) ============ -->
+<section id="action-screen" class="screen auth hidden">
+  <div class="auth-box gate">
+    <div class="gate-icon" id="action-icon" aria-hidden="true">⏳</div>
+    <h1 id="action-title">Um momento…</h1>
+    <p class="gate-lead" id="action-text"></p>
+
+    <form id="reset-form" class="hidden">
+      <label class="field">
+        <span>Nova senha</span>
+        <input type="password" id="reset-password" minlength="8" autocomplete="new-password" placeholder="mínimo 8 caracteres">
+      </label>
+      <p id="reset-error" class="error hidden"></p>
+      <button type="submit" id="reset-submit" class="btn primary block">Salvar nova senha</button>
+    </form>
+
+    <button type="button" id="action-continue" class="btn primary block hidden">Abrir o Cont.Ai</button>
+  </div>
+</section>
+
+<!-- ============ APP ============ -->
+<section id="app-screen" class="screen app hidden">
+
+  <header class="topbar">
+    <div class="cycle-nav">
+      <button id="cycle-prev" class="icon-btn" aria-label="Período anterior">‹</button>
+      <div class="cycle-label">
+        <div class="cycle-title">
+          <strong id="cycle-range">—</strong>
+          <button type="button" id="cycle-today" class="today-chip hidden" aria-label="Voltar para o período atual">Hoje ›</button>
+        </div>
+        <div class="cycle-track hidden" id="cycle-track" aria-hidden="true"><i id="cycle-fill"></i></div>
+        <span id="cycle-status">—</span>
+      </div>
+      <button id="cycle-next" class="icon-btn" aria-label="Próximo período">›</button>
+    </div>
+    <button id="btn-plan" class="icon-btn" aria-label="Meu dinheiro">🎯</button>
+    <button id="btn-chat" class="icon-btn hidden" aria-label="Falar com o Claude">💬</button>
+    <button id="btn-menu" class="icon-btn" aria-label="Menu">☰</button>
+  </header>
+
+  <p class="net-banner hidden" id="net-banner" role="status">
+    📴 Sem internet. O que você lançar fica guardado no aparelho e sobe sozinho quando a conexão voltar.
+  </p>
+
+  <main class="content">
+
+    <!-- Resumo -->
+    <div class="card summary">
+      <div class="summary-top">
+        <div>
+          <span class="muted">Gasto no período</span>
+          <div class="big" id="sum-spent">R$ 0,00</div>
+          <div class="hours" id="sum-spent-hours">0h de trabalho</div>
+        </div>
+        <div class="right">
+          <span class="muted">Ainda pode gastar</span>
+          <div class="big" id="sum-left">R$ 0,00</div>
+          <div class="hours" id="sum-left-hours">—</div>
+        </div>
+      </div>
+
+      <div class="bar" role="progressbar" aria-labelledby="sum-pct">
+        <div class="bar-fill" id="sum-bar"></div>
+      </div>
+
+      <div class="summary-foot">
+        <span id="sum-pct">0% do limite</span>
+        <span id="sum-daily">—</span>
+      </div>
+
+      <div class="plan-row" id="plan-row">
+        <div class="plan-head">
+          <span class="muted" id="save-label">Vai sobrar</span>
+          <b id="save-value">R$ 0,00</b>
+        </div>
+        <div class="bar thin"><div class="bar-fill plan" id="plan-bar"></div></div>
+        <span id="plan-text">—</span>
+        <p class="tax-row hidden" id="tax-row"><span id="tax-text"></span></p>
+      </div>
+    </div>
+
+    <!-- Convites de gasto dividido que chegaram para o meu e-mail -->
+    <button type="button" class="card invites hidden" id="invites-card">
+      <span id="invites-text">—</span>
+      <b>Ver</b>
+    </button>
+
+    <!-- Resumo da semana -->
+    <div class="card week hidden" id="week-card">
+      <div class="week-top">
+        <div>
+          <span class="muted">Esta semana</span>
+          <div class="big" id="wk-total">R$ 0,00</div>
+          <div class="hours" id="wk-range">—</div>
+        </div>
+        <div class="right">
+          <span class="muted" id="wk-prev-label">Semana passada</span>
+          <div class="wk-prev" id="wk-prev">—</div>
+          <div class="hours" id="wk-diff"></div>
+        </div>
+      </div>
+      <div class="week-bars" id="wk-bars" role="img" aria-label="Gasto por dia nesta semana"></div>
+      <p class="wk-note" id="wk-note"></p>
+    </div>
+
+    <!-- Guardado -->
+    <div class="card savings">
+      <div class="savings-top">
+        <div>
+          <span class="muted">🐷 Guardado</span>
+          <div class="big" id="sv-total">R$ 0,00</div>
+          <div class="hours" id="sv-period">—</div>
+        </div>
+        <div class="savings-actions">
+          <button type="button" id="sv-add" class="btn primary small">+ Guardar</button>
+          <button type="button" id="sv-take" class="btn ghost small">Tirar</button>
+        </div>
+      </div>
+      <p class="sv-out hidden" id="sv-out"></p>
+      <p class="sv-hint" id="sv-hint">Toque em + Guardar para registrar quanto você já tem guardado.</p>
+      <div id="sv-goals" class="sv-goals"></div>
+      <button type="button" id="sv-goals-link" class="btn link small-left">+ Criar uma meta</button>
+      <div id="sv-list" class="tx-list"></div>
+    </div>
+
+    <!-- Categorias -->
+    <div class="card" id="cat-card">
+      <h2 class="card-title">Por categoria</h2>
+      <p class="cat-compare hidden" id="cat-compare"></p>
+      <div class="cat-chart hidden" id="cat-chart"></div>
+      <ul class="cat-list" id="cat-list"></ul>
+    </div>
+
+    <!-- Lançamentos -->
+    <div class="card" id="tx-card">
+      <h2 class="card-title">Lançamentos <span class="count" id="tx-count">0</span></h2>
+      <button type="button" id="tx-filter" class="chip filter-chip hidden" aria-label="Tirar o filtro de categoria"></button>
+      <div id="tx-list" class="tx-list"></div>
+      <p class="empty hidden" id="tx-empty">Nada lançado neste período ainda.</p>
+    </div>
+
+    <div class="spacer"></div>
+  </main>
+
+  <button id="btn-add" class="fab" aria-label="Adicionar gasto">+</button>
+</section>
+
+<!-- ============ SHEET DE LANÇAMENTO ============ -->
+<div id="sheet-backdrop" class="backdrop hidden"></div>
+<section id="sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="sheet-grab"></div>
+  <h2 id="sheet-title">Novo gasto</h2>
+
+  <form id="expense-form">
+    <input type="hidden" id="exp-id">
+
+    <div class="seg" id="kind-seg" role="group" aria-label="Tipo de lançamento">
+      <button type="button" data-kind="gasto" aria-pressed="true">Gastei</button>
+      <button type="button" data-kind="recebi" aria-pressed="false">Recebi</button>
+      <button type="button" data-kind="guardei" aria-pressed="false">Guardei</button>
+    </div>
+
+    <div class="quick hidden" id="quick">
+      <span class="quick-label">Repetir com um toque</span>
+      <div class="quick-chips" id="quick-chips"></div>
+    </div>
+
+    <label class="field">
+      <span id="exp-amount-label">Valor</span>
+      <input type="text" id="exp-amount" inputmode="decimal" required placeholder="R$ 0,00" autocomplete="off">
+      <small class="hint" id="exp-hours-hint">—</small>
+    </label>
+
+    <div class="field" id="cat-field">
+      <span>Categoria</span>
+      <input type="text" id="exp-cat" maxlength="24" placeholder="Ex.: mercado, uber, aluguel"
+        autocomplete="off" autocapitalize="sentences" aria-label="Categoria">
+      <div class="cat-chips" id="cat-chips"></div>
+      <small class="hint" id="cat-hint"></small>
+    </div>
+
+    <label class="field">
+      <span>Descrição <em>(opcional)</em></span>
+      <input type="text" id="exp-desc" maxlength="60" placeholder="Ex.: almoço, uber, farmácia" autocomplete="off">
+    </label>
+
+    <div class="field" id="split-field">
+      <label class="switch-row">
+        <span>
+          Dividi com alguém
+          <small>Só a sua parte conta nos seus gastos; o resto vira conta a acertar.</small>
+        </span>
+        <input type="checkbox" id="split-on" class="switch" role="switch">
+      </label>
+
+      <div class="split-box hidden" id="split-box">
+        <label class="field">
+          <span>Com quem?</span>
+          <input type="text" id="split-with" maxlength="30" list="split-names" placeholder="Ex.: Ana" autocomplete="off" autocapitalize="words">
+          <datalist id="split-names"></datalist>
+        </label>
+
+        <label class="field" id="split-email-field">
+          <span>E-mail da pessoa <em>(opcional)</em></span>
+          <input type="email" id="split-email" maxlength="100" placeholder="Ex.: ana@gmail.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <small class="hint">Se ela usar o Cont.Ai com esse e-mail, o gasto aparece na conta dela para aceitar. Ela vê a descrição, a data e os valores.</small>
+        </label>
+
+        <div class="field">
+          <span>Quem pagou?</span>
+          <div class="seg" id="split-payer" role="group" aria-label="Quem pagou">
+            <button type="button" data-payer="me" aria-pressed="true">Eu paguei</button>
+            <button type="button" data-payer="other" aria-pressed="false">A outra pessoa</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span>Como dividir?</span>
+          <div class="seg" id="split-mode" role="group" aria-label="Como dividir">
+            <button type="button" data-mode="half" aria-pressed="true">Metade</button>
+            <button type="button" data-mode="custom" aria-pressed="false">Outro valor</button>
+          </div>
+        </div>
+
+        <label class="field hidden" id="split-other-field">
+          <span id="split-other-label">Parte da outra pessoa</span>
+          <input type="text" id="split-other" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off">
+        </label>
+
+        <p class="note" id="split-preview">—</p>
+      </div>
+    </div>
+
+    <label class="field">
+      <span id="exp-date-label">Data</span>
+      <input type="date" id="exp-date" required>
+    </label>
+
+    <label class="field hidden" id="card-field">
+      <span>Como pagou?</span>
+      <select id="exp-card"></select>
+      <small class="hint" id="card-hint"></small>
+    </label>
+
+    <label class="field" id="parcel-field">
+      <span>Parcelado?</span>
+      <select id="exp-parcels"></select>
+      <small class="hint" id="parcel-hint"></small>
+    </label>
+
+    <label class="field hidden" id="goal-field">
+      <span>Para qual meta? <em>(opcional)</em></span>
+      <select id="exp-goal"></select>
+    </label>
+
+    <p id="exp-error" class="error hidden"></p>
+
+    <div class="sheet-actions">
+      <button type="button" id="exp-delete" class="btn danger hidden">Excluir</button>
+      <button type="button" id="exp-cancel" class="btn ghost">Cancelar</button>
+      <button type="submit" id="exp-save" class="btn primary">Salvar</button>
+    </div>
+    <button type="button" id="exp-delete-group" class="btn link block hidden">Excluir todas as parcelas desta compra</button>
+  </form>
+</section>
+
+<!-- ============ MEU PLANO ============ -->
+<div id="plan-backdrop" class="backdrop hidden"></div>
+<section id="plan-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="plan-title">
+  <div class="sheet-grab"></div>
+  <h2 id="plan-title">Meu dinheiro</h2>
+
+  <form id="plan-form">
+    <div class="field">
+      <span>Como você recebe?</span>
+      <div class="seg" id="plan-type" role="group" aria-label="Como você recebe">
+        <button type="button" data-type="fixo" aria-pressed="true">Salário fixo</button>
+        <button type="button" data-type="variavel" aria-pressed="false">Varia (bicos, freelas)</button>
+      </div>
+    </div>
+
+    <label class="field" id="plan-income-field">
+      <span>Quanto você recebe por mês?</span>
+      <input type="text" id="plan-income" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off">
+    </label>
+
+    <label class="field">
+      <span id="plan-day-label">Que dia o salário cai?</span>
+      <select id="plan-day"></select>
+      <small class="hint" id="plan-day-hint">—</small>
+    </label>
+
+    <label class="field">
+      <span>Quanto quer gastar, no máximo, por mês?</span>
+      <input type="text" id="plan-limit" inputmode="decimal" required placeholder="R$ 0,00" autocomplete="off">
+    </label>
+
+    <label class="field">
+      <span>Separar para impostos <em>(% de tudo o que entra)</em></span>
+      <input type="text" id="plan-tax" inputmode="decimal" maxlength="5" placeholder="0" autocomplete="off">
+      <small class="hint">Para quem é PJ ou autônomo. Ex.: 6 no Simples Nacional. Deixe 0 se não precisa.</small>
+    </label>
+
+    <div class="field">
+      <label class="switch-row">
+        <span>
+          Mostrar gastos em horas de trabalho
+          <small>Ex.: um almoço de R$ 40 = 3h40 do seu trabalho</small>
+        </span>
+        <input type="checkbox" id="plan-show-hours" class="switch" role="switch">
+      </label>
+    </div>
+
+    <div id="plan-rate-area">
+      <label class="field" id="plan-weekly-field">
+        <span>Quantas horas você trabalha por semana?</span>
+        <input type="text" id="plan-weekly" inputmode="numeric" maxlength="3" placeholder="44" autocomplete="off">
+      </label>
+
+      <label class="field" id="plan-rate-field">
+        <span id="plan-rate-label">Quanto você ganha por hora?</span>
+        <input type="text" id="plan-rate" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off">
+      </label>
+
+      <p class="rate-result" id="plan-rate-hint">—</p>
+      <button type="button" id="plan-rate-toggle" class="btn link small-left">Eu sei quanto ganho por hora</button>
+    </div>
+
+    <p class="note" id="plan-preview">—</p>
+    <p id="plan-error" class="error hidden"></p>
+
+    <div class="sheet-actions">
+      <button type="button" id="plan-reset" class="btn ghost">Padrão</button>
+      <button type="button" id="plan-cancel" class="btn ghost">Cancelar</button>
+      <button type="submit" id="plan-save" class="btn primary">Salvar</button>
+    </div>
+    <button type="button" id="plan-install" class="btn link block">📲 Como instalar o app no celular</button>
+  </form>
+</section>
+
+<!-- ============ COMO INSTALAR ============ -->
+<div id="install-backdrop" class="backdrop hidden"></div>
+<section id="install" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="install-title">
+  <div class="sheet-grab"></div>
+  <h2 id="install-title">Use o Cont.Ai como app</h2>
+  <p class="install-lead">
+    Coloque o Cont.Ai na tela inicial do celular: ele abre em tela cheia, como um
+    aplicativo, e funciona até sem internet.
+  </p>
+  <p class="note hidden" id="install-done">Você já está usando pelo atalho. Está tudo certo!</p>
+
+  <div class="seg" id="install-os" role="group" aria-label="Seu celular">
+    <button type="button" data-os="iphone" aria-pressed="true">iPhone</button>
+    <button type="button" data-os="android" aria-pressed="false">Android</button>
+  </div>
+
+  <ol class="steps" id="install-steps-iphone">
+    <li>Abra este site no <b>Safari</b>.</li>
+    <li>Toque em <b>Compartilhar</b>: o quadrado com uma seta para cima, na barra de baixo.</li>
+    <li>Role a lista e toque em <b>Adicionar à Tela de Início</b>.</li>
+    <li>Toque em <b>Adicionar</b>. O ícone do Cont.Ai aparece junto dos seus apps.</li>
+  </ol>
+
+  <ol class="steps hidden" id="install-steps-android">
+    <li>Abra este site no <b>Chrome</b>.</li>
+    <li>Toque nos <b>três pontinhos ⋮</b>, no canto de cima.</li>
+    <li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li>
+    <li>Confirme. O ícone do Cont.Ai aparece junto dos seus apps.</li>
+  </ol>
+
+  <button type="button" id="install-now" class="btn primary block hidden">Instalar agora</button>
+  <div class="sheet-actions">
+    <button type="button" id="install-ok" class="btn ghost">Entendi</button>
+  </div>
+</section>
+
+<!-- ============ CHAT ============ -->
+<section id="chat-screen" class="screen chat hidden">
+  <header class="topbar">
+    <button id="chat-close" class="icon-btn" aria-label="Voltar">‹</button>
+    <div class="cycle-label chat-head">
+      <strong>Claude</strong>
+      <span>seu assistente financeiro</span>
+    </div>
+    <button id="chat-clear" class="icon-btn" aria-label="Apagar conversa">🗑</button>
+  </header>
+
+  <div id="chat-log" class="chat-log">
+    <div id="chat-empty" class="chat-empty">
+      <p class="chat-hi">Me conte o que você gastou ou recebeu, ou pergunte como está o mês.</p>
+      <ul class="chat-hints">
+        <li>“gastei 32 no almoço e 15 no uber”</li>
+        <li>“recebi 400 de um freela”</li>
+        <li>“dá pra chegar no dia 14 assim?”</li>
+        <li>“onde estou gastando demais?”</li>
+        <li>“quanto foi de gasolina mês passado?”</li>
+      </ul>
+    </div>
+  </div>
+
+  <form id="chat-form" class="composer">
+    <textarea id="chat-input" rows="1" placeholder="Escreva aqui…" autocomplete="off"
+      autocapitalize="sentences" enterkeyhint="send"></textarea>
+    <button type="submit" id="chat-send" class="send-btn" aria-label="Enviar">↑</button>
+  </form>
+</section>
+
+<!-- ============ PAINEL: MENU E TELAS EXTRAS ============ -->
+<div id="panel-backdrop" class="backdrop hidden"></div>
+<section id="panel" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+  <div class="sheet-grab"></div>
+  <h2 id="panel-title">—</h2>
+  <div id="panel-body"></div>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+
+<div id="boot" class="boot"><div class="spinner"></div></div>
+
+<!-- ============ TRAVA (FACE ID / DIGITAL) ============ -->
+<section id="lock-screen" class="lock hidden" aria-live="polite">
+  <div class="auth-box gate">
+    <div class="gate-icon" aria-hidden="true">🔒</div>
+    <h1>Cont.Ai travado</h1>
+    <p class="gate-lead">Use o Face ID ou a digital para ver suas finanças.</p>
+    <p class="error hidden" id="lock-error"></p>
+    <button type="button" id="lock-unlock" class="btn primary block">Desbloquear</button>
+    <button type="button" id="lock-escape" class="btn link block small">Entrar com e-mail e senha</button>
+  </div>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+name: Publicar regras do Firestore
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - firebase.json
+      - .github/workflows/firestore-rules.yml
+      - .github/scripts/deploy-firestore-rules.mjs
+  workflow_dispatch:
+
+# O job só lê o código; o acesso ao Firebase vem do segredo.
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Conferir segredo
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::Falta o segredo FIREBASE_SERVICE_ACCOUNT no repositório."
+            exit 1
+          fi
+
+      - name: Publicar firestore.rules
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DEPS_DIR: ${{ runner.temp }}/deps
+        run: |
+          npm install --prefix "$DEPS_DIR" --no-save --silent firebase-admin@13
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          node .github/scripts/deploy-firestore-rules.mjs
+          rm -f "$RUNNER_TEMP/sa.json"

@@ -1,0 +1,9 @@
+{
+  "name": "cont-ai",
+  "private": true,
+  "type": "module",
+  "description": "Só para os testes (node --test). O app não tem build nem dependências.",
+  "scripts": {
+    "test": "node --test"
+  }
+}
